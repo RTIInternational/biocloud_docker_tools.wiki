@@ -192,10 +192,10 @@ All versions of an image are stored as a single repository. An image can be down
 docker pull <username>/<image_repository>:<image_tag>
 ```
 
-In the above command, `<username>` is the repository owner, `<image_repository>` is the name of the repository, and `<image_tag>` is the specific version of the image that you want to retrieve. As an example, to download the [PLINK v1.9 image](https://cloud.docker.com/u/rticode/repository/docker/rticode/plink), use the following command-line command:
+In the above command, `<username>` is the repository owner, `<image_repository>` is the name of the repository, and `<image_tag>` is the specific version of the image that you want to retrieve. As an example, to download the [PLINK v1.9 image](https://cloud.docker.com/u/rticode/repository/docker/rtibiocloud/plink), use the following command-line command:
 
 ```bash
-docker pull rticode/plink:1.9
+docker pull rtibiocloud/plink:v1.9_178bb91
 ```
 
 **\*\*Note:** Docker images do not need to be pulled prior to calling `docker run` (explained in [Running a Docker container](https://github.com/RTIInternational/biocloud_docker_tools/wiki/Docker-User-Guide#running-a-docker-container)). If the image is not found locally, then Docker will search DockerHub and pull the image from there.
