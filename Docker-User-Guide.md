@@ -7,7 +7,7 @@
 * [Running a Container](#running-a-docker-container)
   * [Non-interactive mode](#non-interactive-mode)
   * [Interactive mode](#interactive-mode)
-  * [`rtibiocloud` executable conventions](#rtibiocloud-docker-container-conventions)
+  * [`rtibiocloud` executable conventions](#docker-container-conventions-for-rtibiocloud)
 * [Exploratory Data Analysis Using Docker](#exploratory-data-analysis-using-docker)
   * [Using non-`rtibiocloud` Docker images](#using-non-rtibiocloud-docker-images)
   * [Extending a pre-existing Docker image](#extending-a-pre-existing-docker-image)
