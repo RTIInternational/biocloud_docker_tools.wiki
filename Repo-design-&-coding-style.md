@@ -9,7 +9,7 @@ Guidelines for this GitHub repository that is associated with the [rtibiocloud D
 * Merging a development branch into a master branch must be done by a member of the Code Review committee and only after code review and approval
 * Repository Wiki that includes examples/tutorials for using a set of tools to do specific types of analyses
 
-
+<br><br>
 
 **Coding style**
 * Require style checkers be applied before code review and release. For example, run [PyLint](https://github.com/PyCQA/pylint) for Python scripts and [lintr](https://github.com/jimhester/lintr) for R code.
