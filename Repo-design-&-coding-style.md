@@ -12,5 +12,13 @@ Guidelines for this GitHub repository that is associated with the [rtibiocloud D
 <br><br>
 
 **Coding style**
+
 * Require style checkers be applied before code review and release. For example, run [PyLint](https://github.com/PyCQA/pylint) for Python scripts and [lintr](https://github.com/jimhester/lintr) for R code.
 * Require the use of third-party argument parsing tools such as `argparse` for [R](https://cran.r-project.org/package=argparse) and [Python](https://docs.python.org/3/library/argparse.html#module-argparse).
+
+
+<br><br>
+
+**File naming convention**
+
+Follow the [file naming style guide](https://github.com/RTIInternational/bioinformatics/wiki/S3-Best-Practices#file-naming-style-guide) in the S3 Best Practices wiki.
