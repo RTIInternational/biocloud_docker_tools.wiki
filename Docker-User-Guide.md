@@ -7,6 +7,7 @@
 * [Running a Container](#running-a-docker-container)
   * [Non-interactive mode](#non-interactive-mode)
   * [Interactive mode](#interactive-mode)
+  * [Using x86_64 images on ARM64 machines](#running-x86_64-images-on-arm64-machines)
   * [`rtibiocloud` executable conventions](#docker-container-conventions-for-rtibiocloud)
 * [Exploratory Data Analysis Using Docker](#exploratory-data-analysis-using-docker)
   * [Using non-`rtibiocloud` Docker images](#using-non-rtibiocloud-docker-images)
@@ -280,6 +281,16 @@ docker run -i -t <username>/<image_repository>:<image_tag> /bin/bash
 The placeholder representations have the same definition as described for the non-interactive mode. Also similar to the non-interactive mode command, the same resource constraints and data access options can be added. Here `/bin/bash` is the command that the container executes which will start an interactive bash session within your command-line terminal.
 
 </details>
+
+## Running x86_64 images on ARM64 machines
+
+<details>
+<summary>Expand for details</summary><br />
+
+Some cloud computing machines and Macs have ARM64 processors. For Docker images built only for the x86_64 architecture, these can be run with Docker using [emulation through Rosetta](https://docs.docker.com/desktop/install/mac-install/#mac-with-apple-silicon). If your Docker version is >=4.3.0 then this is built into the install. Emulation is enabled for `docker run` using the argument `--platform=linux/amd64`.
+
+</details>
+
 
 ## Docker container conventions for `rtibiocloud`
 
