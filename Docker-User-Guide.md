@@ -1,39 +1,25 @@
-# Table of Contents  
-* [Introduction](#introduction)
-* [Installing Docker](#installing-docker)
-  * [Windows or Mac](#windows-and-mac)
-  * [Linux](#linux)
-* [Pulling Docker Images](#retrieving-a-docker-image-from-dockerhub)
-* [Running a Container](#running-a-docker-container)
-  * [Non-interactive mode](#non-interactive-mode)
-  * [Interactive mode](#interactive-mode)
-  * [Using x86_64 images on ARM64 machines](#running-x86_64-images-on-arm64-machines)
-  * [`rtibiocloud` executable conventions](#docker-container-conventions-for-rtibiocloud)
-* [Exploratory Data Analysis Using Docker](#exploratory-data-analysis-using-docker)
-  * [Using non-`rtibiocloud` Docker images](#using-non-rtibiocloud-docker-images)
-  * [Extending a pre-existing Docker image](#extending-a-pre-existing-docker-image)
-  * [Using custom scripts with Docker images](#using-custom-scripts-with-docker-images)
+# Overview
 
-----
-
-# Introduction 
-
-<details>
-<summary>Expand for details</summary><br />
-
-This page serves as an __*end-user*__ reference guide for setting up [Docker](https://www.docker.com/) on a local machine or an Amazon EC2 instance and running Docker containers using images pulled from DockerHub. This document is intended as a quick-start guide. More comprehensive information can be found through the official [Docker documentation](https://docs.docker.com/).
+To ensure cross-platform and cross-team consistency in software versions and environments used for analyses, repositories created from this template rely on the use of Docker containers for executing analysis tasks. This page provides resources on building and using Docker images within the template repository structure. The following are some topic areas covered:
+* Brief overview of Docker.
+* Constructing Dockerfiles that can run [Jupyter Lab](https://jupyter.org/) on your laptop or from an AWS EC2 instance.
+* Constructing Dockerfiles for containers that have a fixed version of R, R packages, and Python packages. Without some of the specific syntax mentioned in this guide, _**software versions can unintentionally change if containers are built at varying timepoints from the same Dockerfile.**_
+* Building Docker images for the [x86-64](https://en.wikipedia.org/wiki/X86-64) CPU architecture that can also be run with Mac OS laptops that use [ARM64](https://en.wikipedia.org/wiki/AArch64) architecture.
+* Starting a Docker container with the repository directory structure mounted for reading and writing.
+* Starting a Docker container that can utilize pre-configured AWS credentials on the host machine.
+* Code linting Python and R scripts with the `code_linter` Docker container.
 
 ## What is Docker?
 
 Docker is a software platform for containers, more technically known as [operating-system level virtualization](https://en.wikipedia.org/wiki/Container_(virtualization)). Containers are virtual environments that run like other processes on a host system. They are similar to virtual machines but more lightweight and less demanding on host system CPU and memory resources. _**A container houses all the software and library dependencies needed to run a specific application, software, or script.**_
 
 ### Benefits of containers
-* Flexible: Everything from simple scripts to elaborate applications can be containerized.
-* Lightweight: Containers use and share host resources without incorporating demanding intermediary resource management layers between the container and the host.
-* Interchangeable: Applications built on containers can be upgraded and updated on-the-fly.
-* Portable: You can build container images locally, deploy them to the cloud, and run them on any computer that has Docker installed regardless of the host operating system. 
-* Scalable: Multiple copies of a Docker container can be created quickly and used simultaneously.
-* Stackable: Docker containers can be used together as interacting entities to form a composite application or software.
+* **Flexible:** Everything from simple scripts to elaborate applications can be containerized.
+* **Lightweight:** Containers use and share host resources without incorporating demanding intermediary resource management layers between the container and the host.
+* **Interchangeable:** Applications built on containers can be upgraded and updated on-the-fly.
+* **Portable:** You can build container images locally, deploy them to the cloud, and run them on any computer that has Docker installed regardless of the host operating system. 
+* **Scalable:** Multiple copies of a Docker container can be created quickly and used simultaneously.
+* **Stackable:** Docker containers can be used together as interacting entities to form a composite application or software.
 
 ### Terminology: image vs. container
 
@@ -42,372 +28,232 @@ This guide will use the terms _image_ and _container_ extensively. As defined in
 >
 >A container is a runtime instance of an image--what the image becomes in memory when executed.
 
-</details>
+For more information about Docker, see the [Docker User Guide](https://github.com/RTIInternational/biocloud_docker_tools/wiki/Docker-User-Guide) within the non-enterprise RTI GitHub account. Note that the linked guide also includes information on using Docker containers in a framework that extends beyond the structure of this template repository. The information below will be more pertinent for using Docker containers within the template repository framework.
 
-----
-# Installing Docker
-
-<details>
-<summary>Expand for details</summary><br />
-
-## Windows and Mac
-
-Docker Community Edition (CE) can be installed on Windows or Mac OS using the official installers for both operating systems.
-
-* Download the Windows installer [here](https://hub.docker.com/editions/community/docker-ce-desktop-windows) and follow the installation guide.
-* Download the Mac OS installer [here](https://hub.docker.com/editions/community/docker-ce-desktop-mac) and follow the installation guide.
-
-## Linux
-
-Regardless of Linux OS type, Docker CE can be installed using package managers. See below for specific command-line installation commands for main Linux distribution types.
-
-### Amazon Linux
+---
+## Constructing Dockerfiles
 
 <details>
-<summary>Expand for details</summary><br />
+
+<summary>Expand for section details</summary><br />
+
+Dockerfiles are version controlled within the repository under `src/docker/*` with each Docker image having its own subdirectory. Dockerfiles used within the template repository structure are designed with analysis modularization in mind. In other words, analyses are broken down into smaller tasks that each use their own Docker image. For example, you may have a different Docker container for executing a WDL RNA-seq read mapping workflow, running quality control, statistical testing for differential gene expresison, and conducting gene set enrichment analysis. Although usually not strictly necessary, it can simplify Dockerfile building and manuscript development to use consistent software versions across Docker images for a repository (e.g., using the same version of R across images). It is also recommended to create a separate git branch for each Dockerfile that can be merged back into the main development branch after the Docker image is successfully built.
+
+The general Docker image development process from within a repo is:
+
+1. Checkout a new git repo branch called `docker_<docker_image_name>` that branches from the base development branch.
+1. Create a Docker image directory at `src/docker/<docker_image_name>`.
+1. Identify all the software needed for your analysis that will go into the Docker image.
+1. Create a Dockerfile at `src/docker/<docker_image_name>/Dockerfile` that incorporates your software requirements.
+1. Use `docker build` or `docker buildx build` to create a Docker image from the Dockerfile.
+1. Verify that all software was installed and can be loaded successfully.
+1. Push Docker image to DockerHub.
+1. Update `src/docker/README.md` with details on your Docker image and software of note.
+1. Commit and push Dockerfile and README changes.
+1. Submit a pull request to merge the Docker git repo branch back into the base development branch.
+
+### Dockerfile location
+
+Each Docker image you plan to build should get its own subdirectory within `src/docker/` that contains the Dockerfile for the image. For example, a Docker image for differential expression analysis named `dge_analysis` would have the subdirectory `src/docker/dge_analysis`. Dockerfiles should always be named `Dockerfile`, so this organization scheme prevents name conflicts.
+
+### Including JupyterLab and Python
+
+When literate programming is needed for an analysis, having JupyterLab as part of a Docker image can be useful. For those that use RStudio and R Markdown, that environment should also be implementable within Docker, but this wiki does not cover how to set that up (though it should be conceptually similar). A template Dockerfile is provided at `src/docker/dockerfile_template/Dockerfile` with example code for creating a Dockerfile that includes JupyterLab. The template makes use of a [parent/base image](https://docs.docker.com/glossary/#parent-image) from [Docker Stacks minimal-notebook](https://jupyter-docker-stacks.readthedocs.io/en/latest/) that has JupyterLab and Python3 already configured in an Ubuntu environment. Full details on what else is installed on the parent image can be found [here](https://jupyter-docker-stacks.readthedocs.io/en/latest/using/selecting.html). The recommended operating system for repo Docker images is Ubuntu since it is a well-supported and popular Linux distribution, and this simplifies the installation of Docker, and R if desired. As a general recommendation, the same version of Ubuntu should be used across all the images in your repository. This helps to ensure that the same software and packages are available across images, reducing a potential source of errors.
+
+Jupyter Notebooks within Jupyter Lab have default settings that you may wish to permanently change. This can be done by modifying the `src/docker/jupyter_settings/overrides.json` JSON file with specifications for the desired parameters. The template Dockerfile at `src/docker/dockerfile_template/Dockerfile` uses a `COPY` command to store this file within the Docker image environment so that those settings load each time a container is created. Descriptions of parameter options for various extensions enabled in Jupyter Lab can be found at `https://github.com/jupyterlab/jupyterlab/blob/4.0.x/packages/<EXTENSION NAME>/schema/tracker.json` where `<EXTENSION NAME>` is the name of the Jupyter Lab extension of interest. In the `overrides.json` file the extension names are after `@jupyterlab/` but before the `:`.
+
+
+### Integrating R with JupyterLab
+
+Although JupyterLab by default includes a [kernel](https://docs.jupyter.org/en/latest/projects/kernels.html) for making Python notebooks, installing a kernel for R requires additional steps. The template Dockerfile at `src/docker/dockerfile_template/Dockerfile` includes a section for installing R, along with several R packages that are included in the [Docker Stacks r-notebook](https://jupyter-docker-stacks.readthedocs.io/en/latest/using/selecting.html). One of these packages is [IRkernel](https://github.com/IRkernel/IRkernel) which is needed to link R with Jupyter. The code to configure IRkernel is also included in the Dockerfile template. The installation of R uses the [mamba package manager](https://mamba.readthedocs.io/en/latest/), and the R packages are installed using [devtools](https://devtools.r-lib.org/). This approach simplifies the process of specifying and installing specific versions of R and R packages. Mamba installs R using the [r-base](https://anaconda.org/conda-forge/r-base) conda-forge package, so any version of R supported by that package can be specified and installed.
+
+### Installing specific version of R and Python packages
+
+For reproducible research purposes, it is recommended to always specify the version of the packages you are installing. **_Otherwise, the same Dockerfile built at different timepoints may produce Docker images with unkowingly differing versions of software._** Because R and Python are two of the more commonly used languages for bioinformatics and data science work, the template Dockerfile at `src/docker/dockerfile_template/Dockerfile` includes sections for specifying package versions for these two languages. As mentioned above, the approach for doing this for R packages is to take advantage of `devtools`:
 
 ```bash
-# Step 1: Install Docker CE
-sudo yum install docker
+Rscript -e 'devtools::install_version( \
+  package = "<INSERT PACKAGE NAME HERE>", \
+  version = "<INSERT PACKAGE VERSION HERE>", \
+  repos = "<INSERT PACKAGE REPOSITORY URL HERE>" \
+)'
 
-# Step 2: Start Docker
-sudo service docker start
+# Example:
+# Rscript -e 'devtools::install_version( \
+#   package = "tidymodels", \
+#   version = "1.1.1", \
+#   repos = "https://mirrors.nics.utk.edu/cran/" \
+# )'
+
 ```
 
-The setup up to this point will allow Docker commands to be executed if `sudo` is prepended to all the commands. To allow non-sudo users to call Docker commands, execute the following line, replacing `<user>` with your username. If using an EC2 instance, the username is `ec2-user`:
+The above code snippet is the backbone of this approach. As long as you know the package name (lettercase matters!), version, and source code repository (`https://mirrors.nics.utk.edu/cran/` for CRAN packages), it behaves similarly to `install.packages()` from the end-user perspective. Sometimes it can be unclear up front what version of R you need to specify in the Dockerfile. This can be resolved by pulling the [Docker Stacks minimal-notebook image](https://hub.docker.com/r/jupyter/minimal-notebook/tags?page=1&name=ubuntu) for the version of Ubuntu you want, starting a container from it, then using mamba to check compatible R versions:
 
 ```bash
-sudo usermod -aG docker <user>
+### Example of identifying R version for Ubuntu 22.04 ###
+
+# Get Docker image for Ubuntu 22.04
+docker pull jupyter/minimal-notebook:x86_64-ubuntu-22.04
+
+# Start bash session as sudo user on interactive Docker container from pulled Docker image
+docker run --platform linux/amd64 -u root --rm -it jupyter/minimal-notebook:x86_64-ubuntu-22.04 /bin/bash
+
+# List compatible R versions in conda-forge channel from within Docker container bash session
+mamba search conda-forge::r-base
+
 ```
 
-Exit your command-line session and create a new one. If Docker is successfully installed and initialized, the following commands should print the Docker version and list your local images:
+You may run into a simlar problem with knowing what R package version you can specify, or whether you need to install dependencies as well. The best way to figure this out is to do an interactive, exploratory installation session within Docker. You have two options for how to do this:
+
+1. **Use the Docker Stacks minimal-notebook image pulled from DockerHub for identifying the R version to install.** For this option, start an interactive bash session as the sudo/root user using the pulled Docker image. Interactively run all the commands inside the bash session (i.e., copy and paste without Dockerfile prefixes like `RUN`) from the "Including R" section of the Dockerfile template at `src/docker/dockerfile_template/Dockerfile`. This installs R pre-requisites, R, and a core set of R packages. At this point you can start R and use `install.packages` or similar to test install the package you want. The R function `utils::packageVersion` will give you the version of an installed package. This should give you the information you need to modify the "Adding R packages" section of the template Dockerfile.
+
+1. **Use a [Docker Stacks r-notebook](https://hub.docker.com/r/jupyter/r-notebook/tags) from DockerHub for the R version you plan to install.** This is similar to the previous option except after you start a bash session in the Docker container, you can immediately start an R session to install packages and check versions. The caveat is that the Docker Stack r-notebook differs slightly from the template Dockerfile in the R pre-requisites and core R packages installed. This may increase the chances that you miss a needed dependency that causes your Dockerfile to fail to build. If this happens you can simply switch to the first option for identifying package versions and dependencies.
+
+For Python packages, the code snippet below specifies how to install specific versions of packages using mamba:
 
 ```bash
-docker --version
-docker image ls
+RUN mamba install --quiet --yes '<INSERT PACKAGE NAME HERE>=<INSERT PACKAGE VERSION HERE>'
+
+# Example:
+# RUN mamba install --quiet --yes 'scikit-learn=1.4.0'
+
 ```
 
-</details>
-
-### RHEL and CentOS
-
-<details>
-<summary>Expand for details</summary><br />
+By default the [conda-forge](https://anaconda.org/conda-forge) package channel (i.e., package database) is the only one mamba will search. If your package is only available through another channel, the channel can be added using the following command:
 
 ```bash
-# Step 1: Install device mapper and management dependencies
-sudo yum install -y yum-utils device-mapper-persistent lvm2
+RUN conda config --append channels <CHANNEL NAME> --file /opt/conda/.condarc
 
-# Step 2: Add Docker repo to package manager
-sudo yum-config-manager --add-repo https://download.docker.com/linux/centos/docker-ce.repo
-sudo yum update
-
-# Step 3: Install Docker CE
-sudo yum install docker-ce
-
-# Step 4: Start Docker
-sudo /etc/init.d/docker start
+# Example:
+# RUN conda config --append channels bioconda --file /opt/conda/.condarc
 ```
 
-The setup up to this point will allow Docker commands to be executed if `sudo` is prepended to all the commands. To allow non-sudo users to call Docker commands, execute the following line, replacing `<user>` with your username:
+### Including the AWS CLI
 
-```bash
-sudo usermod -aG docker <user>
-```
-
-Exit your command-line session and create a new one. If Docker is successfully installed and initialized, the following commands should print the Docker version and list your local images:
-
-```bash
-docker --version
-docker image ls
-```
-
-</details>
-
-### Debian and Ubuntu
-
-<details>
-<summary>Expand for details</summary><br />
-
-```bash
-# Step 1: Allow installations over HTTPS
-sudo apt-get install apt-transport-https ca-certificates curl software-properties-common
-
-# Step 2: Enable secure access to Docker repo
-sudo curl -fsSL https://download.docker.com/linux/ubuntu/gpg | sudo apt-key add -
-
-# Step 3: Add Docker repo to package manager
-sudo add-apt-repository "deb [arch=amd64] https://download.docker.com/linux/ubuntu $(lsb_release -cs) stable"
-sudo apt-get update
-
-# Step 4: Install Docker CE
-sudo apt-get install docker-ce
-```
-
-If step 3 throws an error, execute the command `lsb_release -cs` and verify that a string is returned. The command component `$(lsb_release -cs)` should grab the name of the Debian or Ubuntu release version name (trusty, cosmic, bionic, jesse, buster, etc.). If it does not, then replace `$(lsb_release -cs)` with the release version name. For Ubuntu 18.04 Bionic Beaver the command would become:
-
-```bash
-sudo add-apt-repository "deb [arch=amd64] https://download.docker.com/linux/ubuntu bionic stable"
-```
-
-* [List of supported Ubuntu release version names](https://download.docker.com/linux/ubuntu/dists/)
-* [List of supported Debian release version names](https://download.docker.com/linux/debian/dists/)
-
-Alternatively, it may be that lsb_release is not installed, and step 3 may work after installing the appropriate package. It can be installed with the package manager using:
-
-```bash
-sudo apt-get install lsb-release
-```
-
-Once steps 1-4 are completed, the setup up to this point will allow Docker commands to be executed if `sudo` is prepended to all the commands. To allow non-sudo users to call Docker commands, execute the following line, replacing `<user>` with your username:
-
-```bash
-sudo usermod -aG docker <user>
-```
-
-Exit your command-line session and create a new one. If Docker is successfully installed and initialized, the following commands should print the Docker version and list your local images:
-
-```bash
-docker --version
-docker image ls
-```
+The AWS command line interface (CLI) enables users to programmatically access AWS resources. Incorporating this into a Dockerfile is fairly straightforward assuming Python and the necessary Linux packages are already installed. The template Dockerfile at `src/docker/dockerfile_template/Dockerfile` includes a section for installing the CLI.
 
 </details>
 
-</details>
-
-----
-# Retrieving a Docker image from DockerHub
+---
+## Building an image
 
 <details>
-<summary>Expand for details</summary><br />
 
-[DockerHub](https://hub.docker.com) is a Docker supported service for storing Docker images. Much like Git and GitHub provide a convenient way to version control and share code, DockerHub allows for versioning and sharing of Docker images.
+<summary>Expand for section details</summary><br />
 
-Currently, images created specifically for RTI omics analyses are available at
-* https://hub.docker.com/u/rtibiocloud
+The general workflow for building a Docker image is as follows:
+1. Run `git pull` from the main develop branch of your repository to make sure the codebase is updated.
+1. Create and switch to a new git branch `docker_<IMAGE NAME>` where `<IMAGE NAME>` is the Docker image name. Remeber to use only lowercase alphanumeric and underscore characters.
+1. Create directory `src/docker/<IMAGE NAME>/`.
+1. Construct the initial Dockerfile. Commit changes to the repo branch.
+1. Use `docker build` or `docker buildx build` to build a Docker image.
+1. Check the build logs for any build errors. More complex issues can be debugged by running an interactive Docker session from Docker Stacks minimal-notebook or r-notebook as described in the previous section. Retry the image build and repeat as needed.
+1. Start an interactive session from the built image. Verify that all explicitly installed packages will load.
+1. Update `src/docker/README.md`.
+1. Push image to DockerHub. Commit changes to the repo branch.
+1. Submit pull request to merge the Docker development branch back into the main develop branch.
 
-All versions of an image are stored as a single repository. An image can be downloaded from DockerHub to your machine using the command:
+To build an x86-64/amd64 architecture compatible Docker image, use the following build command _from a machine using the x86-64 architecture_:
 
-```bash
-docker pull <username>/<image_repository>:<image_tag>
+```sh
+# Working dir must be src/docker
+image_name=<IMAGE NAME>
+docker build \
+  --rm \
+  --file ${image_name}/Dockerfile \
+  --tag <DOCKERHUB USERNAME>/${image_name}:<TAG> \
+  . \
+    > ${image_name}/build_stdout.log \
+    2> ${image_name}/build_stderr.log
 ```
 
-In the above command, `<username>` is the repository owner, `<image_repository>` is the name of the repository, and `<image_tag>` is the specific version of the image that you want to retrieve. As an example, to download the [PLINK v1.9 image](https://cloud.docker.com/u/rticode/repository/docker/rtibiocloud/plink), use the following command-line command:
+The format for `<TAG>` should be `yyyymmddhhmm_x86_64` where the prefix is the timestamp, and the suffix is the computer architecture on which Docker will be run. For example, the tag `202302241705_x86_64` signifies an image built on February 24, 2023 at 17:05 that is compatible with the x86-64 architecture. Note that some computers use the ARM64 architecture, such as some newer models of Apple computers, but these are able to run Docker containers from x86-64 images by using the `docker run --platform linux/amd64` option. On Macs this runs an emulator, Rosetta, to solve the architecture conflict issue. Check the [Docker Desktop installation instructions for Macs with Apple silicon chips](https://docs.docker.com/desktop/install/mac-install/) to ensure that your Docker environment is configured appropriately, mainly that Rosetta is installed. The `<DOCKERHUB USERNAME>` is the DockerHub account that holds/that you want to hold the repository for your image. **_Naming conventions should be only lowercase alphanumeric and underscore characters._** The `build_*.log` files keep a log of your build progress and should be checked after building for any errors. A built image should also be tested by starting a container from it with an interactive bash session, then starting R and/or Python3 and checking that all the packages you specified to install will load.
 
-```bash
-docker pull rtibiocloud/plink:v1.9_178bb91
+You can also explicitly specify x86-64 architecture Docker image building using `buildx` as follows:
+
+```sh
+# Working dir must be src/docker
+image_name=<IMAGE NAME>
+docker buildx build \
+  --rm \
+  --file ${image_name}/Dockerfile \
+  --tag <DOCKERHUB USERNAME>/${image_name}:<TAG> \
+  --load \
+  --platform linux/amd64 \
+  . \
+    > ${image_name}/build_stdout.log \
+    2> ${image_name}/build_stderr.log
 ```
 
-**\*\*Note:** Docker images do not need to be pulled prior to calling `docker run` (explained in [Running a Docker container](https://github.com/RTIInternational/biocloud_docker_tools/wiki/Docker-User-Guide#running-a-docker-container)). If the image is not found locally, then Docker will search DockerHub and pull the image from there.
+This can be helpful if you are not using an x86-64 machine. More info about `buildx` can be found [here](https://docs.docker.com/engine/reference/commandline/buildx_build/). Depending on your compute environment, you may need to create a new [builder](https://docs.docker.com/build/builders/). You will know because `docker buildx build` will raise an error telling you that you need to [select a builder](https://docs.docker.com/build/builders/#selected-builder). If needed, you can create a builder using [`docker buildx create`](https://docs.docker.com/engine/reference/commandline/buildx_create/).
 
 </details>
 
-----
-# Running a Docker container
-
-## Non-interactive mode
+---
+## Starting a container
 
 <details>
-<summary>Expand for details</summary><br />
 
-### Base command
-The basic command to run a non-interactive Docker container is
+<summary>Expand for section details</summary><br />
 
-```bash
-docker run --rm -t <username>/<image_repository>:<image_tag> <cmd>
+The process to start a Docker container varies depending
+
+# Bash session only
+
+For Docker containers with Jupyter Lab included, starting a Jupyter Lab session can be accomplished by calling:
+
+```sh
+docker run -p <host_port_number>:8888 -v <host_absolute_path_to_repo_root>:/<repo_name> --rm -t <image_tag> jupyter lab /<repo_name>
 ```
 
-where `<username>` is the repository owner, `<image_repository>` is the name of the repository, and `<image_tag>` is the specific version of the image. 
+Assuming `<host_port_number>` is `8889`, the Jupyter session can be accessed via your web browser using the URL `http://127.0.0.1:8889/lab?token=<token_value>` where `<token_value>` is provided as command line output after calling `docker run`.
 
-### Specifying hardware resource constraints and host file system access
-Sometimes a Docker container may need to be run with specific CPU and memory constraints and/or with access to data on the host system. This can be achieved by adding additional options:
+### Including AWS credentials
 
-```bash
+TODO
+
+### Including host network configuration
+
+TODO
+
+---
+
+## Accessing Jupyter on AWS
+
+TODO
+
+
+</details>
+
+---
+## Code linting for Python and R
+
+<details>
+
+<summary>Expand for section details</summary><br />
+
+To promote consistent code styling for R and python scripts. The `code_linter` Docker image is provided to check code style and syntax errors for Python and R code in `src/{python,r}/`.
+
+An example template of how to run R code linting:
+
+```
 docker run \
   --rm \
-  --memory=<mem_value><size_suffix> \
-  --cpus=<cpu_value> \
-  --mount type=bind,src=<host_path>,dst=<internal_docker_path> \
-  -t <username>/<image_repository>:<image_tag> \
-  <cmd>
+  -v /shared/bquach/<repository name>:/<repository name> \
+  -t <docker image name>:<docker image tag> \
+  lint.R \
+    --config /<repository name>/src/r/.lintr \
+    /<repository name>/<path to .R file>
 ```
 
-Here `<mem_value>` is a number followed by a size specifier `<size_suffix>` which is typically `m` for megabytes and `g` for gigabytes. The `<cpu_value>` specifies the number of CPU units desired. More sophisticated resource management options are detailed [here](https://docs.docker.com/config/containers/resource_constraints/).
+An example of how to run python code linting:
 
-
-For data access `<host_path>` and `<internal_docker_path>` are directories on the host machine and within the Docker container respectively. For example, let `<host_path>` be `/shared/data` and `<internal_docker_path>` be `/usr/data`. All files and subdirectories within `/shared/data` will be visible inside the Docker container under `/usr/data`. Any files written inside the Docker container to `/usr/data` will become accessible on the host machine under `/shared/data`. If the `--mount` option is not specified, then Docker will not have access to data on your host machine. 
-
-The Docker image specification `<username>/<image_repository>:<image_tag>` follows the same conventions as described for [pulling images](https://github.com/RTIInternational/biocloud_docker_tools/wiki/Docker-User-Guide#retrieving-a-docker-image-from-dockerhub).
-
-The `<cmd>` value is a string representing a command-line call that Docker makes inside the container. Containers have a default command, but `rtibiocloud` Docker containers are generally setup to use a single tool/software/package. This means that `<cmd>` will typically be a call to a program executable followed by the options for that executable.
-
-### Example
-
-The code snippet below is an example of converting a SAM file to BAM format by running the SAMtools `view` command. SAMtools is run using tag/version `v1.9_140a84e` of a container available on DockerHub through user `rtibiocloud` and container repository `samtools`. The following are the specifications for the example:
-
-* Input file: example.sam
-* Input file path on host machine: /usr/data/
-* Output file name: example.bam
-* 1 CPU
-* 1 GB of memory
-
-```bash
-# Docker example command
+```
 docker run \
   --rm \
-  --memory=1g \
-  --cpus=1 \
-  --mount type=bind,src=/usr/data,dst=/data \
-  -t rtibiocloud/samtools:v1.9_140a84e \
-  samtools view -b -o /data/example.bam /data/example.sam
+  -v /shared/bquach/<repository name>:/<repository name> \
+  -t <docker image name>:<docker image tag> \
+  pylint <repository name>/<path to .py file>
 ```
-
-In this example the input data is visible to the Docker container through `/data` and the output file is written there as well. On the host machine the output file will be visible under `/usr/data`.
-
-</details>
-
-## Interactive mode
-
-<details>
-<summary>Expand for details</summary><br />
-
-The basic command to run an interactive Docker container is
-
-```bash
-docker run -i -t <username>/<image_repository>:<image_tag> /bin/bash
-```
-
-The placeholder representations have the same definition as described for the non-interactive mode. Also similar to the non-interactive mode command, the same resource constraints and data access options can be added. Here `/bin/bash` is the command that the container executes which will start an interactive bash session within your command-line terminal.
-
-</details>
-
-## Running x86_64 images on ARM64 machines
-
-<details>
-<summary>Expand for details</summary><br />
-
-Some cloud computing machines and Macs have ARM64 processors. For Docker images built only for the x86_64 architecture, these can be run with Docker using [emulation through Rosetta](https://docs.docker.com/desktop/install/mac-install/#mac-with-apple-silicon). If your Docker version is >=4.3.0 then this is built into the install. Emulation is enabled for `docker run` using the argument `--platform=linux/amd64`.
-
-</details>
-
-
-## Docker container conventions for `rtibiocloud`
-
-<details>
-<summary>Expand for details</summary><br />
-
-Different users implement different conventions for how containers are constructed. A well-maintained image on DockerHub will include information about container contents and how to run the container for its designed purpose. For `rtibiocloud` images, the current design practice we employ is to store executables within the `/opt` directory of the container. This directory is also included in the `PATH` environment variable which stores paths to executables so that the full path to the executable does not need to be specified. The default command for `rtibiocloud` containers will call the usage guide for the main executable or list the executables available within `/opt`. 
-
-</details>
-
-----
-
-# Exploratory Data Analysis Using Docker
-
-## Using Non-`rtibiocloud` Docker Images
-
-<details>
-<summary>Expand for details</summary><br />
-
-As a general practice, `rtibiocloud` Docker images are designed to be modular and typically only contain a single software tool or a small, related set of software tools. For exploratory analyses, you may run into cases where an `rtibiocloud` Docker image does not exist that suites your needs. In these cases, it is recommended to find and use a publicly available Docker image that meets your needs. Public Docker images can be searched through [DockerHub](https://hub.docker.com/). If the software you need does not exist as a Docker image, you can save time by building upon a pre-existing base image, as opposed to creating a Docker image from scratch. See the section on [creating a temporary Docker image from a pre-existing image](#extending-a-pre-existing-docker-image) for more details.
-
-</details>
-
-## Extending a Pre-existing Docker Image
-
-<details>
-<summary>Expand for details</summary><br />
-
-When conducting exploratory analyses, it may be more efficient to experiment with using a software tool before officially integrating it into the analysis infrastructure and deploying it for production within a reproducible research environment. Consider the following use case: 
-* You are interested in using a new algorithm, `easySolveR`, implemented as a Bioconductor R package to analyze your data. 
-* The analysis also requires several other R packages for data wrangling.
-* Another tool, `genoIngestR`, that functions as a standalone linux command line program is needed to generate results that feed into `easySolveR`.
-* All of these software tools do not currently exist within a single `rtibiocloud` Docker image.
-
-For this use case, you can extend the [`r-base`](https://hub.docker.com/_/r-base) Docker image, which already has R installed within a Linux operating system. To do this via a command line terminal:
-1. [Create your own free DockerHub account.](https://hub.docker.com/signup/) This will allow you to keep your Docker images in a personal repository for retrieval later if needed. **Do not include sensitive data on your images**. These images will be publicly accessible via DockerHub. 
-1. Pull the `r-base` Docker image from DockerHub and start an interactive bash session. For R version 4.0.2 this can be done by executing
-    ```sh
-    docker run --rm -it r-base:4.0.2 /bin/bash
-    ```
-
-1. Install the software tools needed for your analysis (e.g., `easySolveR`, `genoIngestR`, R packages).
-1. Retrieve the container ID for your updated Docker container. To do this while your Docker container is still running, open another command line terminal (on the same computer where your active Docker container is running) and list your active containers using the command `docker container ls`. 
-1. [Save the Docker container as an image.](https://docs.docker.com/engine/reference/commandline/commit/) The command to do this is
-    ```sh
-    docker commit <container ID> <username>/<image_repository>:<image_tag>
-    ```
-
-    The `<contianer ID>` is the ID for the container that you updated, `<username>` is the name of your DockerHub account, `<image_repository>:<image_tag>` is the desired name and version identifier for your newly created image. Note: This step will only save the image locally. If this image is created on an AWS EC2 instance that is then terminated, your image will be deleted as well (unless it is pushed to your DockerHub). 
-
-1. To store your image for future retrieval, log in to DockerHub through the command line using the `docker login` command, then push the image to your DockerHub using `docker push <username>/<image_repository>:<image_tag>`. Note: This will make your image publicly findable and usable via DockerHub. **Do not include sensitive data in your Docker image.**
-
-</details>
-
-## Using custom scripts with Docker images
-
-<details>
-
-<summary>Expand for details</summary><br />
-
-This section describes a solution for situations where you have a Docker image with the desired software installed, but you do not want to use the Docker image interactively. This is a common scenario when you want to submit the analysis as a job through a job scheduler like SGE or SLURM. It is also common when you want to execute multiple iterations of an analysis with slight modifications to the analysis parameters, but the software you are using is not neatly packaged as a command line executable (e.g., the software is an R or Python package, and the analysis is a series of data processing steps and function calls using the package library). In these cases, you often resort to writing a custom script to do the analysis.
-
-If the analysis will be done repeatedly and can be easily abstracted, a long-term solution would be to create a version-controlled, well-designed command line script that can be integrated into an official `rtibiocloud` Docker image. However, this is often not feasible or necessary. The steps below outline an example of a quick workaround when you want run a custom script that uses the software installed within a Docker image.
-
-1. **Retrieve a Docker image containing all required software for your analysis.** If one is not available, [extend a pre-existing Docker image](#extending-a-pre-existing-docker-image). For this example, the R version 4.0.2 [`r-base`](https://hub.docker.com/_/r-base) Docker image will be used.
-1. **Determine the specifications for how your Docker host machine and Docker container file systems will be linked.** This step is simply a mental note for the next step. Details of how host machine and Docker container file systems can be linked are described under the subsection ["Specifying hardware resource constraints and host file system access"](#specifying-hardware-resource-constraints-and-host-file-system-access) within the ["Running a Docker container"](#running-a-docker-container) section. For this example, we will associate the host machine directory `/shared` with the Docker container file system directory `/tmp`.
-1. **Implement your custom script.** If you write data/results to a file or hard-code data files into your script, be sure to do the following:
-    * Use full, absolute paths to your data files and for your script's output files.
-    * **Specify your absolute paths in the script in relation to how the Docker container will see them.** For a file on the host machine at `/shared/data/genotypes.vcf`, the absolute path specified in your script would be `/tmp/data/genotypes.vcf`. Likewise, a file output to `/tmp/` will be accessible on the host machine at `/shared`, even after the Docker container stops running.
-    * Store your data files within the linked directory on the host system. In this example, that directory would be within `/shared` (or a subdirectory of `/shared`).
-
-    Write your script to a file saved within the `/shared` directory on the host machine. In this example, we will write a script called `hello_world.R` saved at host directory location `/shared/scripts/hello_world.R`:
-
-    ```R
-    # hello_world.R - The world's best example script 
-
-    # Print the user-specified string
-    # Args:
-    #   something: A string.
-    # Returns: null
-    say.something <- function(something){
-        print(something)
-        return(NULL)
-    }
-
-    say.something("Hello World!")
-    ```
-
-1. **Run your script within a Docker container.** In this example, we will run `hello_world.R` using the `r-base:4.0.2` Docker image, making sure to link the host file system with the Docker file system using the `--mount` option. CPU and memory specification options are included here as well.
-
-    ```sh
-    docker run \
-      --rm \
-      --memory=1g \
-      --cpus=1 \
-      --mount type=bind,src=/shared,dst=/tmp \
-      -t r-base:4.0.2 \
-       Rscript /tmp/scripts/hello_world.R
-    ```
-
-    Successful execution of this script will print the following to STDOUT:
-
-    ```
-    [1] "Hello World!"
-    NULL
-    ```
-
-    Use the host machine directory structure when redirecting the output to STDOUT via the command line with `>`:
-
-    ```sh
-    docker run \
-      --rm \
-      --memory=1g \
-      --cpus=1 \
-      --mount type=bind,src=/shared,dst=/tmp \
-      -t r-base:4.0.2 \
-       Rscript /tmp/scripts/hello_world.R > /shared/hello_world.log
-    ```
 
 </details>
